@@ -1,0 +1,603 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>語彙の抽斗 — ストック &amp; 連想検索</title>
+<style>
+  :root{
+    --bg:#f7f5f0; --card:#ffffff; --ink:#2b2926; --sub:#8a857c;
+    --line:#e5e1d8; --accent:#c05a3c; --accent-soft:#f3e2db;
+    --tag:#eceadf; --tag-ink:#6b665c; --hit:#fdf3d7;
+    --radius:10px;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  body{
+    background:var(--bg); color:var(--ink);
+    font-family:"Hiragino Kaku Gothic ProN","Noto Sans JP",system-ui,sans-serif;
+    font-size:15px; line-height:1.7; -webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:760px; margin:0 auto; padding:32px 20px 100px;}
+  header h1{
+    font-family:"Hiragino Mincho ProN","Noto Serif JP",serif;
+    font-size:26px; font-weight:600; letter-spacing:.08em;
+  }
+  header p{color:var(--sub); font-size:13px; margin-top:2px;}
+  nav{display:flex; gap:4px; margin:24px 0 20px; border-bottom:1px solid var(--line);}
+  nav button{
+    appearance:none; border:none; background:none; cursor:pointer;
+    font:inherit; font-size:14px; letter-spacing:.1em; color:var(--sub);
+    padding:8px 18px 10px; border-bottom:2px solid transparent; margin-bottom:-1px;
+  }
+  nav button.on{color:var(--ink); border-color:var(--accent); font-weight:600;}
+  .tab{display:none;} .tab.on{display:block;}
+
+  /* forms */
+  label{display:block; font-size:12px; color:var(--sub); letter-spacing:.08em; margin:16px 0 4px;}
+  input[type=text], textarea{
+    width:100%; border:1px solid var(--line); border-radius:var(--radius);
+    background:var(--card); padding:10px 12px; font:inherit; color:var(--ink);
+  }
+  input:focus, textarea:focus{outline:2px solid var(--accent-soft); border-color:var(--accent);}
+  textarea{resize:vertical; min-height:70px;}
+  .btn{
+    appearance:none; cursor:pointer; font:inherit; border-radius:var(--radius);
+    border:1px solid var(--line); background:var(--card); color:var(--ink);
+    padding:9px 22px; font-size:14px; letter-spacing:.06em;
+  }
+  .btn.primary{background:var(--ink); color:#fff; border-color:var(--ink);}
+  .btn:hover{border-color:var(--accent);}
+  .btn.small{padding:4px 12px; font-size:12px;}
+  .row{display:flex; gap:10px; align-items:center; flex-wrap:wrap;}
+
+  /* tags */
+  .chip{
+    display:inline-block; background:var(--tag); color:var(--tag-ink);
+    border-radius:999px; padding:2px 11px; font-size:12px; margin:2px 3px 2px 0;
+    cursor:pointer; border:1px solid transparent; user-select:none;
+  }
+  .chip:hover{border-color:var(--accent);}
+  .chip.hit{background:var(--hit); color:#7a5a10; border-color:#e8cf8a;}
+  .chip.sel{background:var(--accent); color:#fff;}
+  .reason{
+    display:inline-block; font-size:11px; color:var(--accent);
+    background:var(--accent-soft); border-radius:4px; padding:1px 8px; margin-right:6px;
+  }
+
+  /* cards */
+  .card{
+    background:var(--card); border:1px solid var(--line); border-radius:var(--radius);
+    padding:16px 18px; margin-bottom:12px;
+  }
+  .card .term{
+    font-family:"Hiragino Mincho ProN","Noto Serif JP",serif;
+    font-size:19px; font-weight:600;
+  }
+  .card .field{color:var(--sub); font-size:12px; margin-left:10px;}
+  .card .memo{margin-top:6px; font-size:13.5px; color:#55514a; white-space:pre-wrap;}
+  .card .foot{margin-top:8px; display:flex; justify-content:space-between; align-items:flex-end; gap:10px; flex-wrap:wrap;}
+  .card .ops{display:flex; gap:6px; flex-shrink:0;}
+  .card .ops button{
+    appearance:none; border:none; background:none; cursor:pointer;
+    color:var(--sub); font-size:12px; padding:2px 6px;
+  }
+  .card .ops button:hover{color:var(--accent);}
+
+  /* search */
+  .searchbar{display:flex; gap:8px;}
+  .searchbar input{flex:1; font-size:16px; padding:12px 14px;}
+  .hint{color:var(--sub); font-size:12.5px; margin-top:10px;}
+  .status{font-size:12px; color:var(--sub); margin-top:8px; min-height:18px;}
+  .status .bar{
+    display:inline-block; width:120px; height:5px; background:var(--line);
+    border-radius:3px; overflow:hidden; vertical-align:middle; margin-left:8px;
+  }
+  .status .bar i{display:block; height:100%; background:var(--accent); width:0%;}
+  .toggle{display:flex; align-items:center; gap:8px; margin-top:14px; font-size:13px; color:var(--sub); cursor:pointer;}
+  .toggle input{accent-color:var(--accent);}
+  .empty{color:var(--sub); text-align:center; padding:40px 0; font-size:13.5px;}
+  .count{color:var(--sub); font-size:12px; margin:14px 0 10px;}
+  .score{color:#b8b2a6; font-size:11px; float:right;}
+  #tagcloud{margin:8px 0 16px;}
+  .io{margin-top:36px; padding-top:16px; border-top:1px dashed var(--line);}
+  details.cat{border:1px solid var(--line); border-radius:var(--radius); background:var(--card); margin-bottom:6px; padding:0 12px;}
+  details.cat summary{cursor:pointer; font-size:13px; color:var(--tag-ink); padding:8px 2px; letter-spacing:.05em; user-select:none;}
+  details.cat summary b{color:var(--ink); font-weight:600;}
+  details.cat .chips{padding:2px 0 10px;}
+  .chip .no{opacity:.5; font-size:10px; margin-right:3px;}
+  footer{margin-top:40px; color:#b8b2a6; font-size:11.5px; text-align:center;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>語彙の抽斗</h1>
+    <p>分野を横断して言葉をためる。属性でひらく。</p>
+  </header>
+
+  <nav>
+    <button data-tab="search" class="on">さがす</button>
+    <button data-tab="add">ためる</button>
+    <button data-tab="list">一覧 <span id="navCount"></span></button>
+  </nav>
+
+  <!-- ============ さがす ============ -->
+  <section id="tab-search" class="tab on">
+    <div class="searchbar">
+      <input id="q" type="text" placeholder="いま探しているもの・気分・断片を入れる（例: 境界がにじむ感じ）" autocomplete="off">
+      <button class="btn primary" id="qBtn">さがす</button>
+    </div>
+    <details class="cat" style="margin-top:12px;">
+      <summary><b>タグで絞り込む</b><span id="sSum"></span></summary>
+      <div style="padding:4px 0 12px;">
+        <div id="sSel" style="min-height:24px; margin-bottom:6px;"></div>
+        <input id="sTagFilter" type="text" placeholder="タグをしぼる（例: 境界 / rhythm / 62）" autocomplete="off">
+        <label class="toggle" style="margin-top:8px;"><input type="checkbox" id="sAnd">選んだタグをすべて含むものだけに絞る（AND）</label>
+        <div id="sPicker" style="margin-top:8px;"></div>
+      </div>
+    </details>
+    <label class="toggle"><input type="checkbox" id="useSem">
+      意味検索を使う（タグに引っかからなくても意味的に近い語を拾う／初回のみモデル約30MBを取得）</label>
+    <div class="status" id="semStatus"></div>
+    <div class="count" id="resCount"></div>
+    <div id="results"></div>
+  </section>
+
+  <!-- ============ ためる ============ -->
+  <section id="tab-add" class="tab">
+    <input type="hidden" id="editId">
+    <label>まとめて入力（1行目=語彙 / 2行目=分野 / 3行目=メモ / 4行目=タグ）</label>
+    <textarea id="fBulk" placeholder="パティナ（経年の風合い）&#10;冶金&#10;金属の表面が時間とともに変化してできる膜。劣化ではなく味として扱われる。&#10;痕跡, 風化, 蓄積/積層（タグは番号でもOK: 18, 25, 19）"></textarea>
+    <div class="hint">貼り付け・入力すると下の各項目に自動で振り分けられます。振り分け後、各項目は個別に編集できます。</div>
+    <label>語彙 *</label>
+    <input id="fTerm" type="text" placeholder="例: パティナ（経年の風合い）">
+    <label>出典・分野</label>
+    <input id="fField" type="text" placeholder="例: 冶金 / 生態学 / 音楽理論 / 民俗学" list="fieldList">
+    <datalist id="fieldList"></datalist>
+    <label>意味・メモ（なぜ気になったか、使えそうな場面）</label>
+    <textarea id="fMemo" placeholder="意味検索はこの文章も手がかりにします。自分の言葉で書くほど効きます。"></textarea>
+    <label>抽象属性タグ（固定100タグから選択）</label>
+    <div id="selTags" style="min-height:28px; margin-bottom:6px;"></div>
+    <input id="tagFilter" type="text" placeholder="タグをしぼる（例: 境界 / rhythm / 62）" autocomplete="off">
+    <div id="tagPicker" style="margin-top:8px;"></div>
+    <div class="row" style="margin-top:20px;">
+      <button class="btn primary" id="saveBtn">保存する</button>
+      <button class="btn" id="clearBtn">クリア</button>
+      <span class="hint" id="saveMsg"></span>
+    </div>
+  </section>
+
+  <!-- ============ 一覧 ============ -->
+  <section id="tab-list" class="tab">
+    <div id="tagcloud"></div>
+    <div class="count" id="listCount"></div>
+    <div id="listBody"></div>
+    <div class="io row">
+      <button class="btn small" id="exportBtn">JSON書き出し（バックアップ）</button>
+      <button class="btn small" id="importBtn">JSON読み込み</button>
+      <input type="file" id="importFile" accept=".json" style="display:none">
+      <span class="hint">データはこのブラウザ内（localStorage）に保存されます。ときどき書き出しを。</span>
+    </div>
+  </section>
+
+  <footer>語彙の抽斗 v1 — tag match + semantic search (multilingual-e5-small)</footer>
+</div>
+
+<script type="module">
+/* ================= data ================= */
+const LS_KEY  = 'goi_stock_v1';
+const LS_EMB  = 'goi_stock_emb_v1';
+const LS_PREF = 'goi_stock_pref_v1';
+
+let entries = load(LS_KEY, []);
+let embCache = load(LS_EMB, {});          // id -> {h:textHash, v:[..384]}
+let pref = load(LS_PREF, {sem:false});
+
+function load(k, fb){ try{ return JSON.parse(localStorage.getItem(k)) ?? fb; }catch{ return fb; } }
+function save(){ localStorage.setItem(LS_KEY, JSON.stringify(entries)); refreshCounts(); }
+function saveEmb(){ try{ localStorage.setItem(LS_EMB, JSON.stringify(embCache)); }catch(e){ /* quota: embeddings are recomputable */ } }
+function savePref(){ localStorage.setItem(LS_PREF, JSON.stringify(pref)); }
+
+const norm = s => (s||'').normalize('NFKC').toLowerCase().trim();
+const uid  = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7);
+function hash(s){ let h=0; for(let i=0;i<s.length;i++){ h=(h*31 + s.charCodeAt(i))|0; } return h; }
+const embText = e => `passage: ${e.term}。${(e.tags||[]).join('、')}。${e.memo||''} ${e.field||''}`;
+
+/* ============ 固定100タグ ============ */
+const TAXONOMY = [
+ ['① 空間の性質・状態',[['境界','Boundary'],['余白/ヴォイド','Void'],['ニュートラル/中性','Neutral'],['連続性','Continuity'],['透過性','Transparency'],['均質','Homogeneous'],['非均質/異質','Heterogeneous'],['密/疎','Density'],['曖昧さ','Ambiguity'],['形式/非形式','Formal/Informal'],['階層','Hierarchy'],['流動性','Fluidity'],['中心/周縁','Center/Periphery'],['閉鎖/開放','Enclosed/Open'],['分節','Articulation']]],
+ ['② 時間・文脈・歴史',[['既存文脈','Existing Context'],['再定義','Redefinition'],['痕跡','Trace'],['蓄積/積層','Accumulation/Layering'],['変化/遷移','Transition/Flux'],['更新','Renewal'],['記憶','Memory'],['一過性/仮設','Temporary/Ephemeral'],['永続性','Permanence'],['風化','Weathering'],['持続可能性','Sustainability'],['対比','Contrast'],['継承','Inheritance'],['循環','Circulation/Cycle']]],
+ ['③ 人間・社会・関係性',[['振る舞い','Behavior'],['贈与/交換','Gift/Exchange'],['再帰性','Reflexivity'],['アフォーダンス','Affordance'],['公共性','Publicness'],['親密性','Intimacy/Private'],['共同体','Community'],['身体性','Corporeality'],['スケール','Scale'],['参加','Participation'],['共有','Sharing'],['視線','Gaze'],['距離感','Distance'],['集落/群れ','Settlement/Cluster'],['多様性','Diversity']]],
+ ['④ 環境・物質・地勢',[['地質/地形','Geology/Topography'],['テクトニック/構法','Tectonic'],['素材感/テクスチャ','Texture'],['光/影','Light/Shadow'],['ランドスケープ','Landscape'],['気候','Climate'],['重力','Gravity'],['接地性','Grounding'],['水脈/ネットワーク','Waterway'],['境界条件','Boundary Conditions'],['風土','Vernacular'],['質量','Mass'],['透過・濾過','Filtration']]],
+ ['⑤ 動き・プロセス・システム',[['観察/フィールド','Observation/Field'],['編集','Editing'],['翻訳','Translation'],['抽出','Extraction'],['反復','Repetition'],['展開','Unfolding'],['ネットワーク','Network'],['グリッド','Grid'],['モジュール','Module'],['フロー/動線','Flow'],['アルゴリズム','Algorithm'],['パラメトリック','Parametric'],['生成','Generation'],['構造化','Structuring']]],
+ ['⑥ 知覚・体験・現象',[['シークエンス','Sequence'],['リズム','Rhythm'],['没入感','Immersion'],['予感/期待','Anticipation'],['ノイズ','Noise'],['錯視/錯覚','Illusion'],['共感覚','Synesthesia'],['驚き','Surprise'],['象徴','Symbolism'],['記号','Sign'],['ゲシュタルト','Gestalt'],['余韻','Reverberation'],['緊張と緩和','Tension & Release'],['方向性','Directionality']]],
+ ['⑦ アプローチ・操作',[['引き算/減築','Subtraction'],['挿入','Insertion'],['転用/見立て','Re-appropriation'],['再構成','Reconstruction'],['拡張','Extension'],['接合','Joint/Articulation'],['媒介/メディア','Mediation'],['歪み','Distortion'],['ずらし','Displacement/Shift'],['反転','Inversion'],['折り畳み','Folding'],['融合','Fusion'],['剥き出し','Exposure'],['分散','Dispersion'],['枠組み/フレーム','Framing']]]
+];
+const TAG_ORDER = TAXONOMY.flatMap(([,tags])=>tags.map(([jp])=>jp)); // 1〜100
+const TAG_NO = new Map(TAG_ORDER.map((jp,i)=>[jp,i+1]));
+const TAG_ALIASES = new Map(); // canonical jp -> normalized aliases
+TAXONOMY.forEach(([,tags])=>tags.forEach(([jp,en])=>{
+  const set=new Set([jp,en,...jp.split(/[/・]/),...en.split(/[/&]/)]);
+  TAG_ALIASES.set(jp,[...set].map(norm).filter(Boolean));
+}));
+function canonTag(token){
+  const nt=norm(token); if(!nt) return null;
+  if(/^[0-9]+$/.test(nt)){ const n=+nt; return (n>=1&&n<=100)?TAG_ORDER[n-1]:null; }
+  for(const [jp,al] of TAG_ALIASES) if(al.includes(nt)) return jp;
+  return null;
+}
+/* 既存データを100タグに正規化（一致しない旧タグは除去） */
+{
+  let changed=false;
+  entries.forEach(e=>{
+    const t=[...new Set((e.tags||[]).map(canonTag).filter(Boolean))];
+    if(t.length!==(e.tags||[]).length || t.some((x,i)=>x!==e.tags[i])){ e.tags=t; changed=true; delete embCache[e.id]; }
+  });
+  if(changed){ localStorage.setItem(LS_KEY, JSON.stringify(entries)); saveEmb(); }
+}
+
+/* ================= tabs ================= */
+const $ = sel => document.querySelector(sel);
+document.querySelectorAll('nav button').forEach(b=>{
+  b.onclick = ()=>{
+    document.querySelectorAll('nav button').forEach(x=>x.classList.remove('on'));
+    document.querySelectorAll('.tab').forEach(x=>x.classList.remove('on'));
+    b.classList.add('on');
+    $('#tab-'+b.dataset.tab).classList.add('on');
+    if(b.dataset.tab==='list') renderList();
+  };
+});
+function refreshCounts(){ $('#navCount').textContent = entries.length ? `(${entries.length})` : ''; }
+refreshCounts();
+
+/* ================= add / edit ================= */
+function parseTags(s){
+  return [...new Set(s.split(/[,、，\s／/]+/).map(t=>t.trim()).filter(Boolean))];
+}
+$('#saveBtn').onclick = ()=>{
+  const term = $('#fTerm').value.trim();
+  if(!term){ $('#saveMsg').textContent='語彙を入れてください'; return; }
+  const data = {
+    term, field: $('#fField').value.trim(), memo: $('#fMemo').value.trim(),
+    tags: [...formTags]
+  };
+  const editId = $('#editId').value;
+  if(editId){
+    const e = entries.find(x=>x.id===editId);
+    Object.assign(e, data);
+    delete embCache[editId]; saveEmb();
+  }else{
+    entries.unshift({id:uid(), createdAt:new Date().toISOString(), ...data});
+  }
+  save();
+  clearForm();
+  $('#saveMsg').textContent = editId ? '更新しました' : `「${term}」をためました`;
+  setTimeout(()=>$('#saveMsg').textContent='',2500);
+  renderFieldList();
+};
+$('#clearBtn').onclick = clearForm;
+function clearForm(){
+  ['#fTerm','#fField','#fMemo','#editId','#fBulk','#tagFilter'].forEach(s=>$(s).value='');
+  formTags.clear(); formPicker.refresh();
+  $('#saveBtn').textContent='保存する';
+}
+
+/* bulk input: 1行目=語彙 2行目=分野 3行目〜=メモ 最終行=タグ */
+/* 行頭の番号(1〜9)は「1. / 2、/ 3〜 / 4 」のように区切りがある場合のみ除去
+   （タグ行を「18, 25, 19」のように番号指定しても先頭が消えないように） */
+const stripNum = s => s.replace(/^\s*[1-9１-９①-⑨](?:\s*[.．、:：)）〜~-]\s*|\s+)/,'').trim();
+$('#fBulk').addEventListener('input', ()=>{
+  const lines = $('#fBulk').value.split('\n').map(stripNum).filter(Boolean);
+  if(!lines.length) return;
+  $('#fTerm').value  = lines[0] || '';
+  $('#fField').value = lines[1] || '';
+  let tagLine='';
+  if(lines.length <= 4){
+    $('#fMemo').value = lines[2] || '';
+    tagLine = lines[3] || '';
+  }else{ // 5行以上: 3行目〜最終行の手前をメモに、最終行をタグに
+    $('#fMemo').value = lines.slice(2, -1).join('\n');
+    tagLine = lines[lines.length-1];
+  }
+  setTags(formTags, parseTags(tagLine).map(canonTag).filter(Boolean));
+  formPicker.refresh();
+});
+function editEntry(id){
+  const e = entries.find(x=>x.id===id); if(!e) return;
+  $('#editId').value=e.id; $('#fTerm').value=e.term; $('#fField').value=e.field||'';
+  $('#fMemo').value=e.memo||'';
+  setTags(formTags, (e.tags||[]).map(canonTag).filter(Boolean));
+  formPicker.refresh();
+  $('#saveBtn').textContent='更新する';
+  document.querySelector('nav button[data-tab=add]').click();
+  window.scrollTo({top:0});
+}
+function delEntry(id){
+  const e = entries.find(x=>x.id===id);
+  if(!confirm(`「${e.term}」を削除しますか？`)) return;
+  entries = entries.filter(x=>x.id!==id);
+  delete embCache[id]; saveEmb(); save();
+  renderList();
+}
+
+/* ---- 固定100タグのピッカー（登録用・検索用で共用） ---- */
+function createTagPicker({selBox, pickerBox, filterInput, state, onChange, emptyText}){
+  const fire=()=>{ if(onChange) onChange(); };
+  function renderSel(){
+    const box=$(selBox);
+    box.innerHTML = state.size ? '' : `<span class="hint">${emptyText}</span>`;
+    state.forEach(t=>{
+      const c=document.createElement('span');
+      c.className='chip sel'; c.textContent=`${t} ×`;
+      c.onclick=()=>{ state.delete(t); refresh(); fire(); };
+      box.appendChild(c);
+    });
+  }
+  function renderPick(){
+    const f=norm($(filterInput).value);
+    const box=$(pickerBox); box.innerHTML='';
+    TAXONOMY.forEach(([cat,tags])=>{
+      const shown = f ? tags.filter(([jp,en])=>{
+        const no=String(TAG_NO.get(jp));
+        return norm(jp).includes(f)||norm(en).includes(f)||no===f;
+      }) : tags;
+      if(!shown.length) return;
+      const d=document.createElement('details'); d.className='cat';
+      if(f) d.open=true;
+      const sum=()=>{ const n=tags.filter(([t])=>state.has(t)).length;
+        return `<b>${esc(cat)}</b>${n?` — ${n}個選択中`:''}`; };
+      d.innerHTML=`<summary>${sum()}</summary><div class="chips"></div>`;
+      const chips=d.querySelector('.chips');
+      shown.forEach(([jp,en])=>{
+        const c=document.createElement('span');
+        c.className='chip'+(state.has(jp)?' sel':'');
+        c.title=en;
+        c.innerHTML=`<span class="no">${TAG_NO.get(jp)}</span>${esc(jp)}`;
+        c.onclick=()=>{ // 開閉状態を保つため、その場で表示だけ更新
+          state.has(jp)?state.delete(jp):state.add(jp);
+          c.classList.toggle('sel');
+          renderSel();
+          d.querySelector('summary').innerHTML=sum();
+          fire();
+        };
+        chips.appendChild(c);
+      });
+      box.appendChild(d);
+    });
+  }
+  function refresh(){ renderSel(); renderPick(); }
+  $(filterInput).addEventListener('input', renderPick);
+  refresh();
+  return {refresh};
+}
+
+const formTags = new Set();
+const formPicker = createTagPicker({
+  selBox:'#selTags', pickerBox:'#tagPicker', filterInput:'#tagFilter',
+  state:formTags, emptyText:'未選択（下のカテゴリから選ぶ／クリックで解除）'
+});
+const searchTags = new Set();
+const searchPicker = createTagPicker({
+  selBox:'#sSel', pickerBox:'#sPicker', filterInput:'#sTagFilter',
+  state:searchTags, emptyText:'未選択（タグだけでも検索できます）',
+  onChange:()=>{ updateSearchSummary(); runSearch(); }
+});
+function updateSearchSummary(){
+  $('#sSum').textContent = searchTags.size ? ` — ${searchTags.size}個選択中` : '';
+}
+$('#sAnd').onchange = ()=>runSearch();
+function setTags(set, arr){ set.clear(); arr.forEach(t=>set.add(t)); }
+
+function allTags(){
+  const m = new Map();
+  entries.forEach(e=>(e.tags||[]).forEach(t=>m.set(t,(m.get(t)||0)+1)));
+  return [...m.entries()].sort((a,b)=>b[1]-a[1]);
+}
+function renderFieldList(){
+  const fields = [...new Set(entries.map(e=>e.field).filter(Boolean))];
+  $('#fieldList').innerHTML = fields.map(f=>`<option value="${esc(f)}">`).join('');
+}
+renderFieldList();
+
+/* ================= list ================= */
+let tagFilter = null;
+function renderList(){
+  const cloud = $('#tagcloud'); cloud.innerHTML='';
+  allTags().forEach(([t,n])=>{
+    const c=document.createElement('span');
+    c.className='chip'+(tagFilter===t?' sel':''); c.textContent=`${t} ${n}`;
+    c.onclick=()=>{ tagFilter = tagFilter===t?null:t; renderList(); };
+    cloud.appendChild(c);
+  });
+  const shown = tagFilter ? entries.filter(e=>(e.tags||[]).includes(tagFilter)) : entries;
+  $('#listCount').textContent = tagFilter ? `タグ「${tagFilter}」: ${shown.length}件` : `全 ${shown.length} 件`;
+  const body = $('#listBody'); body.innerHTML='';
+  if(!shown.length){ body.innerHTML='<div class="empty">まだ語彙がありません。「ためる」から始めましょう。</div>'; return; }
+  shown.forEach(e=>body.appendChild(card(e)));
+}
+function esc(s){ return (s||'').replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function card(e, extras){
+  const d=document.createElement('div'); d.className='card';
+  d.innerHTML = `
+    ${extras?.score!==undefined?`<span class="score">${extras.score.toFixed(2)}</span>`:''}
+    <span class="term">${esc(e.term)}</span>
+    ${e.field?`<span class="field">${esc(e.field)}</span>`:''}
+    ${e.memo?`<div class="memo">${esc(e.memo)}</div>`:''}
+    <div class="foot">
+      <div>${extras?.reasons?.map(r=>`<span class="reason">${esc(r)}</span>`).join('')||''}
+        ${(e.tags||[]).map(t=>`<span class="chip${extras?.hitTags?.has(t)?' hit':''}" data-t="${esc(t)}">${esc(t)}</span>`).join('')}
+      </div>
+      <div class="ops">
+        <button data-op="edit">編集</button>
+        <button data-op="del">削除</button>
+      </div>
+    </div>`;
+  d.querySelector('[data-op=edit]').onclick=()=>editEntry(e.id);
+  d.querySelector('[data-op=del]').onclick=()=>delEntry(e.id);
+  d.querySelectorAll('.chip').forEach(c=>c.onclick=()=>{
+    tagFilter=c.dataset.t; document.querySelector('nav button[data-tab=list]').click();
+  });
+  return d;
+}
+
+/* ================= semantic model ================= */
+let extractor=null, loadingModel=null;
+const semStatus = $('#semStatus');
+$('#useSem').checked = !!pref.sem;
+$('#useSem').onchange = e=>{ pref.sem=e.target.checked; savePref(); if(pref.sem) ensureModel().catch(()=>{}); };
+
+async function ensureModel(){
+  if(extractor) return extractor;
+  if(loadingModel) return loadingModel;
+  semStatus.innerHTML='モデルを読み込み中… <span class="bar"><i id="pbar"></i></span>';
+  loadingModel = (async()=>{
+    const { pipeline, env } = await import('https://cdn.jsdelivr.net/npm/@xenova/transformers@2.17.2');
+    env.allowLocalModels=false;
+    extractor = await pipeline('feature-extraction','Xenova/multilingual-e5-small',{
+      quantized:true,
+      progress_callback: p=>{
+        if(p.status==='progress' && p.total){
+          const el=document.getElementById('pbar');
+          if(el) el.style.width=Math.round(p.progress)+'%';
+        }
+      }
+    });
+    semStatus.textContent='意味検索: 準備完了（次回からはキャッシュで高速です）';
+    setTimeout(()=>{ if(semStatus.textContent.startsWith('意味検索: 準備完了')) semStatus.textContent=''; },4000);
+    return extractor;
+  })();
+  loadingModel.catch(()=>{ semStatus.textContent='モデルの読み込みに失敗しました（オフライン？）。タグ・文字一致のみで検索します。'; loadingModel=null; });
+  return loadingModel;
+}
+async function embed(texts){
+  const ex = await ensureModel();
+  const out = await ex(texts,{pooling:'mean',normalize:true});
+  const [n,dim] = out.dims;
+  const res=[];
+  for(let i=0;i<n;i++) res.push(Array.from(out.data.slice(i*dim,(i+1)*dim)).map(v=>+v.toFixed(4)));
+  return res;
+}
+async function ensureEntryEmbeddings(){
+  const missing = entries.filter(e=>{
+    const c=embCache[e.id]; return !c || c.h!==hash(embText(e));
+  });
+  if(!missing.length) return;
+  semStatus.textContent=`語彙の索引を作成中… (${missing.length}件)`;
+  const B=16;
+  for(let i=0;i<missing.length;i+=B){
+    const batch=missing.slice(i,i+B);
+    const vecs=await embed(batch.map(embText));
+    batch.forEach((e,j)=>embCache[e.id]={h:hash(embText(e)),v:vecs[j]});
+    semStatus.textContent=`語彙の索引を作成中… (${Math.min(i+B,missing.length)}/${missing.length})`;
+  }
+  saveEmb();
+  semStatus.textContent='';
+}
+const cos=(a,b)=>{ let s=0; for(let i=0;i<a.length;i++) s+=a[i]*b[i]; return s; };
+
+/* ================= search ================= */
+$('#qBtn').onclick=()=>runSearch();
+$('#q').addEventListener('keydown',e=>{ if(e.key==='Enter') runSearch(); });
+
+async function runSearch(){
+  const q = $('#q').value.trim();
+  const hasSel = searchTags.size>0;
+  if(!q && !hasSel){ $('#results').innerHTML=''; $('#resCount').textContent=''; return; }
+  if(!entries.length){ $('#results').innerHTML='<div class="empty">まだ語彙がありません。</div>'; return; }
+
+  const tokens = parseTags(q).map(norm);
+  const ctoks = tokens.map(tok=>({tok, canon: canonTag(tok)}));
+  const andMode = $('#sAnd').checked;
+  // --- lexical pass (instant) ---
+  const lex = entries.map(e=>{
+    let score=0; const reasons=[]; const hitTags=new Set();
+    // 選択タグによる絞り込み
+    let excluded=false;
+    if(hasSel){
+      const matched=(e.tags||[]).filter(t=>searchTags.has(t));
+      if(andMode ? matched.length<searchTags.size : matched.length===0){
+        excluded=true;
+      }else{
+        score=Math.max(score, .6 + .4*(matched.length/searchTags.size));
+        matched.forEach(t=>hitTags.add(t));
+        reasons.push('選択タグに一致');
+      }
+    }
+    if(!excluded){
+      for(const t of (e.tags||[])){
+        const al = TAG_ALIASES.get(t) || [norm(t)];
+        for(const {tok, canon} of ctoks){
+          if(canon===t){ score=Math.max(score,1); hitTags.add(t); }
+          else if(tok.length>=2 && al.some(a=>a.includes(tok)||tok.includes(a))){ score=Math.max(score,.7); hitTags.add(t); }
+        }
+      }
+      if(hitTags.size && !reasons.length) reasons.push('タグに一致');
+      const text=norm(e.term+' '+(e.memo||'')+' '+(e.field||''));
+      if(tokens.some(tok=>tok.length>=2 && text.includes(tok))){ score=Math.max(score,.5); reasons.push('語・メモに一致'); }
+    }
+    return {e, lexScore:score, reasons, hitTags, excluded};
+  });
+  render(lex.map(r=>({...r, score:r.lexScore})), false);
+
+  // --- semantic pass（クエリ文がある場合のみ） ---
+  if(!$('#useSem').checked || !q) return;
+  try{
+    await ensureModel();
+    await ensureEntryEmbeddings();
+    const [qv] = await embed(['query: '+q]);
+    const merged = lex.map(r=>{
+      if(r.excluded) return {...r, score:0};
+      const c=embCache[r.e.id];
+      const sem=c?Math.max(0,cos(qv,c.v)):0;
+      const reasons=[...r.reasons];
+      // e5 cosines cluster high; treat >0.86 as notable closeness
+      if(sem>0.86 && !r.lexScore) reasons.push('意味的に近い');
+      else if(sem>0.86) reasons.includes('意味的に近い')||reasons.push('意味的に近い');
+      return {...r, sem, score: 0.5*r.lexScore + 0.5*Math.max(0,(sem-0.78)/0.22), reasons};
+    });
+    render(merged, true);
+  }catch(err){ /* lexical results already shown */ }
+}
+
+function render(rows, semantic){
+  rows.sort((a,b)=>b.score-a.score);
+  const shown = rows.filter(r=>!r.excluded && r.score>0.08).slice(0,15);
+  const selNote = searchTags.size ? `／タグ絞り込み: ${[...searchTags].join('・')}` : '';
+  $('#resCount').textContent = shown.length
+    ? `${shown.length}件の候補${semantic?'（意味検索込み）':'（タグ・文字一致のみ）'}${selNote}`
+    : `ひっかかる語彙がありませんでした${selNote ? '（タグ絞り込みが強すぎるかも）' : ''}。タグを増やすか、意味検索を試してみてください。`;
+  const box=$('#results'); box.innerHTML='';
+  shown.forEach(r=>box.appendChild(card(r.e,{reasons:r.reasons,hitTags:r.hitTags,score:r.score})));
+}
+
+/* ================= import / export ================= */
+$('#exportBtn').onclick=()=>{
+  const blob=new Blob([JSON.stringify({app:'goi-stock',version:1,exportedAt:new Date().toISOString(),entries},null,2)],{type:'application/json'});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);
+  a.download=`goi-stock-${new Date().toISOString().slice(0,10)}.json`;
+  a.click(); URL.revokeObjectURL(a.href);
+};
+$('#importBtn').onclick=()=>$('#importFile').click();
+$('#importFile').onchange=async ev=>{
+  const f=ev.target.files[0]; if(!f) return;
+  try{
+    const data=JSON.parse(await f.text());
+    const inc=data.entries||data;
+    if(!Array.isArray(inc)) throw 0;
+    const ids=new Set(entries.map(e=>e.id));
+    let n=0;
+    inc.forEach(e=>{ if(e.term && !ids.has(e.id)){
+      entries.push({id:e.id||uid(),...e, tags:[...new Set((e.tags||[]).map(canonTag).filter(Boolean))]}); n++;
+    } });
+    save(); renderList(); renderFieldList();
+    alert(`${n}件を取り込みました（重複はスキップ）`);
+  }catch{ alert('読み込めませんでした。書き出したJSONファイルを指定してください。'); }
+  ev.target.value='';
+};
+
+/* first paint */
+renderList();
+</script>
+</body>
+</html>
